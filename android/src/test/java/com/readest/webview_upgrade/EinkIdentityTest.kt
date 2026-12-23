@@ -19,6 +19,7 @@ class EinkIdentityTest {
     fun detects_regular_eink_brands() {
         assertTrue(isEinkIdentity("onyx", "boox", "palma", "musu"))
         assertTrue(isEinkIdentity("", "tolino", "tab7", "ntx_6"))
+        assertTrue(isEinkIdentity("xteink", "xteink", "s4", "s4"))
         assertTrue(isEinkIdentity("amazon", "amazon", "kindle paperwhite", "walleye"))
     }
 
