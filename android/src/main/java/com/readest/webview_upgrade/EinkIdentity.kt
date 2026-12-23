@@ -63,6 +63,7 @@ internal val EINK_MANUFACTURERS = listOf(
     "xiaomi",     // Xiaomi InkPalm (needs model check)
     "meebook",    // Meebook e-readers
     "ireader",    // iReader e-readers
+    "xteink",     // Xteink e-readers
 )
 
 // Known e-ink device models (for makers that also build non-e-ink devices).
