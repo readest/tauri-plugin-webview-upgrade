@@ -17,6 +17,9 @@
         <package android:name="com.huawei.webview" />
     </queries>
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application>
         <!-- App Startup's single ContentProvider runs registered Initializers
              during process attach, before Application.onCreate. We declare it
@@ -36,5 +39,28 @@
                 android:name="com.readest.webview_upgrade.EinkNightModeInitializer"
                 android:value="androidx.startup" />
         </provider>
+
+        <!-- Page processes of a downloaded WebView, which has no services of
+             its own. See com/norman/webviewup/README.md. -->
+        <service
+            android:name="com.norman.webviewup.lib.sandbox.stub.StubSandboxedProcessService0"
+            android:exported="false"
+            android:process=":sandboxed_process0" />
+        <service
+            android:name="com.norman.webviewup.lib.sandbox.stub.StubSandboxedProcessService1"
+            android:exported="false"
+            android:process=":sandboxed_process1" />
+        <service
+            android:name="com.norman.webviewup.lib.sandbox.stub.StubSandboxedProcessService2"
+            android:exported="false"
+            android:process=":sandboxed_process2" />
+        <service
+            android:name="com.norman.webviewup.lib.sandbox.stub.StubSandboxedProcessService3"
+            android:exported="false"
+            android:process=":sandboxed_process3" />
+        <service
+            android:name="com.norman.webviewup.lib.sandbox.stub.StubSandboxedProcessService4"
+            android:exported="false"
+            android:process=":sandboxed_process4" />
     </application>
 </manifest>

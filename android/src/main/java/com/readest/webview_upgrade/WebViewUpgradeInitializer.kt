@@ -1,46 +1,25 @@
 package com.readest.webview_upgrade
 
 import android.app.ActivityManager
-import android.app.Activity
 import android.app.Application
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageInfo
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Rect
-import android.graphics.drawable.InsetDrawable
-import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Process
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.method.LinkMovementMethod
-import android.text.style.ClickableSpan
 import android.util.Log
-import android.view.View
-import android.view.WindowManager
 import android.webkit.WebView
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.startup.Initializer
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.shape.CornerFamily
-import com.google.android.material.shape.MaterialShapeDrawable
-import com.google.android.material.shape.ShapeAppearanceModel
-import com.norman.webviewup.lib.WebViewUpgrade
-import com.norman.webviewup.lib.source.UpgradePackageSource
+import com.norman.webviewup.lib.WebViewReplace
+import com.norman.webviewup.lib.WebViewReplaceException
+import java.io.File
 
 // Bootstraps a WebView swap on devices whose system WebView is too old
 // (Huawei e-ink readers, Moaan / Rockchip ROMs, AOSP builds without Play
 // Store, etc.) by redirecting our in-process WebView loader to a sideloaded
 // com.google.android.webview when one is installed and recent enough.
+//
+// When neither is recent enough, OutdatedNotice offers a WebView that only this
+// app uses: WebViewStore downloads it, and the next start swaps to its files.
 //
 // Runs during process attach via App Startup, *before* Application.onCreate
 // and long before Tauri/Wry creates any WebView. That ordering is the only
@@ -105,6 +84,12 @@ class WebViewUpgradeInitializer : Initializer<Unit> {
             pkg to installedPackageMajor(context, pkg)
         }
 
+        val store = WebViewStore(File(context.noBackupFilesDir, "webview"))
+        // The major this start would get without the downloaded WebView.
+        val otherMajor = if (systemMajor >= WebViewUpgradeConfig.MIN_UPGRADE_MAJOR) systemMajor
+            else maxOf(systemMajor, upgradeCandidates.maxOf { (_, major) -> major })
+        if (maybeUseDownloaded(context, store, otherMajor)) return
+
         val upgradedSuccessfully = maybeRunUpgrade(context, systemMajor, upgradeCandidates)
 
         // Notice condition: if neither com.android.webview nor any of the
@@ -127,8 +112,41 @@ class WebViewUpgradeInitializer : Initializer<Unit> {
             androidWebViewMajor < WebViewUpgradeConfig.MIN_SUPPORTED_MAJOR &&
             upgradeCandidates.all { (_, major) -> major < WebViewUpgradeConfig.MIN_SUPPORTED_MAJOR }
         ) {
-            scheduleOutdatedNotice(context)
+            val download = pickDownload(store)
+            Log.w(TAG, "Scheduling outdated-WebView notice, download=${download?.version}")
+            OutdatedNotice(store, download).schedule(context.applicationContext as Application)
+        } else {
+            store.clear()
         }
+    }
+
+    // Uses the downloaded WebView only while it is the newest one here, so that
+    // Chromium never sees a downgrade: it deletes the app's web data on one.
+    private fun maybeUseDownloaded(
+        context: Context,
+        store: WebViewStore,
+        otherMajor: Int,
+    ): Boolean {
+        val dir = store.newest()?.takeIf {
+            WebViewUpgradeConfig.DOWNLOADS.isNotEmpty() && majorOf(it.name) > otherMajor
+        }
+        store.keepOnly(dir)
+        if (dir == null) return false
+        if (!store.beginStart(dir)) {
+            Log.e(TAG, "Downloaded WebView ${dir.name} failed to start twice; removed")
+            return false
+        }
+        try {
+            WebViewReplace.replace(context, "$dir/base.apk", "$dir/lib")
+        } catch (e: WebViewReplaceException) {
+            Log.e(TAG, "Could not use the downloaded WebView ${dir.name}; removed", e)
+            store.reject(dir)
+            return false
+        }
+        store.endStart()
+        Log.i(TAG, "Using the downloaded WebView ${WebViewReplace.getReplaceWebViewVersion()}")
+        StartWatch(store, dir, pickDownload(store)).register(context.applicationContext as Application)
+        return true
     }
 
     private fun maybeRunUpgrade(
@@ -167,185 +185,23 @@ class WebViewUpgradeInitializer : Initializer<Unit> {
         val (pkg, major) = viable
 
         Log.i(TAG, "Upgrading WebView: system major=$systemMajor -> $pkg major=$major")
-        WebViewUpgrade.upgrade(UpgradePackageSource(context, pkg))
-
-        return when {
-            WebViewUpgrade.isCompleted() -> {
-                Log.i(
-                    TAG,
-                    "WebView upgraded to ${WebViewUpgrade.getUpgradeWebViewPackageName()} " +
-                        "${WebViewUpgrade.getUpgradeWebViewVersion()}"
-                )
-                true
-            }
-            WebViewUpgrade.isFailed() -> {
-                Log.w(TAG, "WebView upgrade failed", WebViewUpgrade.getUpgradeError())
-                false
-            }
-            else -> {
-                Log.w(TAG, "WebView upgrade did not complete synchronously")
-                false
-            }
+        return try {
+            WebViewReplace.replace(context, context.packageManager.getPackageInfo(pkg, 0))
+            Log.i(
+                TAG,
+                "WebView upgraded to ${WebViewReplace.getReplaceWebViewPackageName()} " +
+                    "${WebViewReplace.getReplaceWebViewVersion()}"
+            )
+            true
+        } catch (e: WebViewReplaceException) {
+            Log.w(TAG, "WebView upgrade failed", e)
+            false
         }
     }
 
-    // The Initializer runs before any Activity exists; an AlertDialog can only
-    // be shown against a live Activity, so we hook ActivityLifecycleCallbacks
-    // and surface the notice on the first onActivityResumed.
-    //
-    // AlertDialog (vs the old Toast): doesn't auto-dismiss, has a system-themed
-    // OK button users must tap to acknowledge, and renders at the device's
-    // standard dialog text size (Toast's font was too small for serious
-    // messages). The text comes from the per-locale string resource, so the
-    // user's system language picks one of the bundled translations.
-    private fun scheduleOutdatedNotice(context: Context) {
-        val app = context.applicationContext as? Application ?: return
-        val message = app.getString(R.string.webview_upgrade_outdated_message)
-        Log.w(TAG, "Scheduling outdated-WebView notice: $message")
-
-        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            private var shown = false
-
-            override fun onActivityResumed(activity: Activity) {
-                if (shown) return
-                if (activity.isFinishing || activity.isDestroyed) return
-                shown = true
-                app.unregisterActivityLifecycleCallbacks(this)
-                // Append download hyperlinks (Play Store's WebView is a split
-                // bundle WebViewUpgrade can't load, so point at monolithic
-                // builds; Uptodown is the backup mirror). Many e-ink ROMs ship
-                // without a browser, so taps are guarded.
-                val download = app.getString(
-                    R.string.webview_upgrade_download_message,
-                    *WEBVIEW_DOWNLOAD_LINKS.map { it.first }.toTypedArray()
-                )
-                val text = SpannableString("$message\n\n$download")
-                for ((label, url) in WEBVIEW_DOWNLOAD_LINKS) {
-                    val start = text.indexOf(label, message.length)
-                    text.setSpan(
-                        object : ClickableSpan() {
-                            override fun onClick(widget: View) {
-                                try {
-                                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                } catch (e: ActivityNotFoundException) {
-                                    // Sealed ROMs (confirmed on an iReader A10:
-                                    // zero https handlers) ship without any
-                                    // browser, so the tap has nowhere to go.
-                                    // Land the address on the clipboard so it
-                                    // can be pasted once a browser is
-                                    // installed — including bundled app-store
-                                    // browsers — or sent to another device.
-                                    Log.w(TAG, "Cannot open $url", e)
-                                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
-                                        as? ClipboardManager
-                                    clipboard?.setPrimaryClip(
-                                        ClipData.newPlainText("webview-download-url", url)
-                                    )
-                                    Toast.makeText(
-                                        activity,
-                                        R.string.webview_upgrade_no_browser_toast,
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                } catch (t: Throwable) {
-                                    Log.w(TAG, "Cannot open $url", t)
-                                }
-                            }
-
-                            override fun updateDrawState(ds: TextPaint) {
-                                super.updateDrawState(ds)
-                                // E-ink: pure black links (the Material
-                                // accent renders as a gray link on the panel).
-                                if (isEinkDevice()) {
-                                    ds.color = Color.BLACK
-                                    ds.isUnderlineText = true
-                                }
-                            }
-                        },
-                        start,
-                        start + label.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                }
-                showOutdatedDialog(activity, text)
-            }
-
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityStarted(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
-        })
-    }
-
-    // E-ink dialog chrome on the stock AlertDialog: the App already uses
-    // Theme.MaterialComponents, so this dialog's fonts/layout/button are the
-    // original Material design. Keep that component and change only the
-    // chrome - repaint the window background as white with a black stroke
-    // (no elevation/shadow, stock padding preserved via InsetDrawable) and
-    // give the MaterialButton its own black stroke. E-ink only; other
-    // platforms keep the dialog untouched.
-    private fun showOutdatedDialog(activity: Activity, text: SpannableString) {
-        val eink = isEinkDevice()
-        val density = activity.resources.displayMetrics.density
-        val stroke = (1f * density).toInt().coerceAtLeast(1)
-        // Match the app's dialog tokens (themes.ts: --radius-box 1rem for
-        // panels, --radius-field 0.5rem for buttons; CSS px ≈ dp here) so
-        // the native dialog reads like every web dialog on the same panel.
-        val radius = 16f * density
-        val buttonRadius = 8f * density
-        // Create first so the e-ink window attributes can be pinned BEFORE
-        // show(): the window is added with whatever dim its attributes carry,
-        // so clearing the dim only after show() briefly displays the stock
-        // dim veil - on e-ink that is a real drawn frame that later
-        // refreshes ghost.
-        val dialog = AlertDialog.Builder(activity)
-            .setMessage(text)
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        if (eink) {
-            dialog.window?.setDimAmount(0f)
-            dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        }
-        dialog.show()
-        if (eink) {
-            val panel = MaterialShapeDrawable(
-                ShapeAppearanceModel.builder()
-                    .setAllCorners(CornerFamily.ROUNDED, radius)
-                    .build(),
-            ).apply {
-                fillColor = ColorStateList.valueOf(Color.WHITE)
-                strokeWidth = stroke.toFloat()
-                strokeColor = ColorStateList.valueOf(Color.BLACK)
-                elevation = 0f
-            }
-            val pad = Rect()
-            dialog.window?.decorView?.background?.getPadding(pad)
-            val background = if (pad.left != 0 || pad.top != 0 || pad.right != 0 || pad.bottom != 0) {
-                InsetDrawable(panel, pad.left, pad.top, pad.right, pad.bottom)
-            } else {
-                panel
-            }
-            dialog.window?.setBackgroundDrawable(background)
-            dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(Color.BLACK)
-            (dialog.getButton(AlertDialog.BUTTON_POSITIVE) as? MaterialButton)?.let { button ->
-                button.setTextColor(Color.BLACK)
-                button.setBackgroundColor(Color.WHITE)
-                button.strokeWidth = stroke
-                button.strokeColor = ColorStateList.valueOf(Color.BLACK)
-                button.cornerRadius = buttonRadius.toInt()
-            }
-            // The dialog's outline shadow must be killed AFTER show():
-            // generateLayout re-applies the theme-resolved elevation (16dp)
-            // while showing, clobbering any pre-show value, and RenderThread
-            // then draws the decor's shadow into the ~66px surface insets
-            // around the panel - a gray gradient e-ink renders as a dirty
-            // halo. window.setElevation reaches the live decor directly once
-            // it exists, so zeroing here wins.
-            dialog.window?.setElevation(0f)
-        }
-        dialog.findViewById<TextView>(android.R.id.message)?.movementMethod =
-            LinkMovementMethod.getInstance()
+    private fun pickDownload(store: WebViewStore): WebViewDownload? {
+        val abis = if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
+        return store.pick(WebViewUpgradeConfig.DOWNLOADS, abis.first(), Build.VERSION.SDK_INT)
     }
 
     private fun describeInstalled(context: Context, pkg: String) {
@@ -371,12 +227,6 @@ class WebViewUpgradeInitializer : Initializer<Unit> {
         majorOf(context.packageManager.getPackageInfo(pkg, 0).versionName)
     } catch (_: Throwable) {
         -1
-    }
-
-    private fun majorOf(versionName: String?): Int {
-        if (versionName.isNullOrBlank()) return -1
-        val head = versionName.takeWhile { it.isDigit() }
-        return head.toIntOrNull() ?: -1
     }
 
     // PackageInfo.longVersionCode was introduced in API 28 (P). The plugin's
@@ -406,11 +256,6 @@ class WebViewUpgradeInitializer : Initializer<Unit> {
 
     companion object {
         private const val TAG = "WebViewUpgrade"
-        private val WEBVIEW_DOWNLOAD_LINKS = listOf(
-            "APKMirror" to "https://www.apkmirror.com/apk/google-inc/android-system-webview/",
-            "Uptodown" to "https://android-system-webview.en.uptodown.com/android",
-        )
-
         private const val GOOGLE_WEBVIEW_PKG = "com.google.android.webview"
         private const val GOOGLE_WEBVIEW_BETA_PKG = "com.google.android.webview.beta"
         private const val GOOGLE_WEBVIEW_DEV_PKG = "com.google.android.webview.dev"

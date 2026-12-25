@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="webview_upgrade_outdated_message">Android System WebView قديم. يُرجى تحديثه أو تثبيته كي يظهر هذا التطبيق بشكل صحيح.</string>
+    <string name="webview_upgrade_outdated_message">\u200FAndroid System WebView قديم. يُرجى تحديثه أو تثبيته كي يظهر هذا التطبيق بشكل صحيح.</string>
     <string name="webview_upgrade_download_message">يمكنك تنزيل ملف APK الخاص بـ WebView من %1$s أو %2$s.</string>
     <string name="webview_upgrade_no_browser_toast">لم يتم العثور على متصفح ويب في هذا الجهاز، لذلك تم نسخ رابط التحميل إلى الحافظة. ثبّت متصفحًا أولاً أو انقل الرابط يدويًا إلى جهاز آخر للمتابعة.</string>
+    <string name="webview_upgrade_offer_message">\u200FAndroid System WebView قديم، لذلك لا يمكن عرض هذا التطبيق بشكل صحيح.\n\nهل تريد تنزيل إصدار أحدث (%1$s)؟ سيستخدمه هذا التطبيق فقط.</string>
+    <string name="webview_upgrade_download_button">تنزيل</string>
+    <string name="webview_upgrade_progress_message">جارٍ التنزيل… %1$d%%\n\nسيُعاد تشغيل التطبيق عند اكتمال التنزيل.</string>
+    <string name="webview_upgrade_failed_message">فشل التنزيل. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
+    <string name="webview_upgrade_no_space_message">مساحة التخزين غير كافية. وفّر %1$s ثم حاول مرة أخرى.</string>
+    <string name="webview_upgrade_retry_button">إعادة المحاولة</string>
 </resources>
