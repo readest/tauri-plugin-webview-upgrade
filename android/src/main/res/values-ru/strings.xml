@@ -3,4 +3,10 @@
     <string name="webview_upgrade_outdated_message">Android System WebView устарел. Обновите или установите его, чтобы это приложение отображалось правильно.</string>
     <string name="webview_upgrade_download_message">APK WebView можно скачать с %1$s или %2$s.</string>
     <string name="webview_upgrade_no_browser_toast">Поскольку на этом устройстве не найден веб-браузер, ссылка на загрузку скопирована в буфер обмена. Сначала установите браузер или вручную перенесите ссылку на другое устройство, чтобы продолжить.</string>
+    <string name="webview_upgrade_offer_message">Android System WebView устарел, поэтому это приложение не может отображаться правильно.\n\nСкачать более новую версию (%1$s)? Её будет использовать только это приложение.</string>
+    <string name="webview_upgrade_download_button">Скачать</string>
+    <string name="webview_upgrade_progress_message">Загрузка… %1$d %%\n\nПосле завершения загрузки приложение перезапустится.</string>
+    <string name="webview_upgrade_failed_message">Не удалось выполнить загрузку. Проверьте подключение к интернету и повторите попытку.</string>
+    <string name="webview_upgrade_no_space_message">Недостаточно места в хранилище. Освободите %1$s и повторите попытку.</string>
+    <string name="webview_upgrade_retry_button">Повторить</string>
 </resources>

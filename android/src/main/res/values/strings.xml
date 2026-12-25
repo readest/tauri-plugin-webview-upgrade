@@ -8,4 +8,10 @@
     <string name="webview_upgrade_outdated_message">Android System WebView is outdated. Please update or install it for this app to display correctly.</string>
     <string name="webview_upgrade_download_message">You can download the WebView APK from %1$s or %2$s.</string>
     <string name="webview_upgrade_no_browser_toast">As no web browser was found on this device, the download link has been copied to clipboard. Install a browser first or pass the link to another device manually to continue.</string>
+    <string name="webview_upgrade_offer_message">Android System WebView is outdated, so this app can\'t be displayed correctly.\n\nDownload a newer version (%1$s)? Only this app will use it.</string>
+    <string name="webview_upgrade_download_button">Download</string>
+    <string name="webview_upgrade_progress_message">Downloading… %1$d%%\n\nThe app restarts when the download is complete.</string>
+    <string name="webview_upgrade_failed_message">The download failed. Check your internet connection and try again.</string>
+    <string name="webview_upgrade_no_space_message">Not enough storage space. Free up %1$s and try again.</string>
+    <string name="webview_upgrade_retry_button">Try again</string>
 </resources>

@@ -3,4 +3,10 @@
     <string name="webview_upgrade_outdated_message">Android System WebView পুরনো। এই অ্যাপটি সঠিকভাবে প্রদর্শনের জন্য এটি আপডেট বা ইনস্টল করুন।</string>
     <string name="webview_upgrade_download_message">আপনি %1$s বা %2$s থেকে WebView APK ডাউনলোড করতে পারেন।</string>
     <string name="webview_upgrade_no_browser_toast">এই ডিভাইসে কোনো ওয়েব ব্রাউজার পাওয়া যায়নি, তাই ডাউনলোড লিঙ্কটি ক্লিপবোর্ডে কপি করা হয়েছে। চালিয়ে যেতে প্রথমে একটি ব্রাউজার ইনস্টল করুন বা লিঙ্কটি হাতে-কলমে অন্য ডিভাইসে পাঠান।</string>
+    <string name="webview_upgrade_offer_message">Android System WebView পুরনো, তাই এই অ্যাপটি সঠিকভাবে দেখানো যাচ্ছে না।\n\nনতুন সংস্করণ (%1$s) ডাউনলোড করবেন? শুধু এই অ্যাপটিই এটি ব্যবহার করবে।</string>
+    <string name="webview_upgrade_download_button">ডাউনলোড</string>
+    <string name="webview_upgrade_progress_message">ডাউনলোড হচ্ছে… %1$d%%\n\nডাউনলোড শেষ হলে অ্যাপটি আবার চালু হবে।</string>
+    <string name="webview_upgrade_failed_message">ডাউনলোড ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="webview_upgrade_no_space_message">পর্যাপ্ত স্টোরেজ নেই। %1$s খালি করে আবার চেষ্টা করুন।</string>
+    <string name="webview_upgrade_retry_button">আবার চেষ্টা করুন</string>
 </resources>

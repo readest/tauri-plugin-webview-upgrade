@@ -1,8 +1,9 @@
 # tauri-plugin-webview-upgrade
 
-Redirect a Tauri Android app's **in-process** WebView loader to a sideloaded
-`com.google.android.webview` when the device's system WebView is stuck on an
-old Chromium version. iOS and desktop are intentional no-ops.
+Redirect a Tauri Android app's **in-process** WebView loader to a newer WebView
+when the device's system WebView is stuck on an old Chromium version: a
+sideloaded `com.google.android.webview`, or one the plugin downloads for this
+app only. iOS and desktop are intentional no-ops.
 
 This unblocks Tauri apps on devices where the system WebView can't be updated
 through normal channels — Huawei phones (`com.huawei.webview`), e-ink readers
@@ -20,7 +21,7 @@ Process attach
    ├─ ContentProvider.onCreate()                     ← plugin runs here, via App Startup
    │    ├─ WebView.getCurrentWebViewPackage() → "com.android.webview" 83
    │    ├─ PackageManager.getPackageInfo("com.google.android.webview") → 148
-   │    └─ WebViewUpgrade.upgrade(UpgradePackageSource(…))
+   │    └─ WebViewReplace.replace(…)
    │         ├─ Hooks WebViewUpdateService + PackageManagerService binders
    │         └─ checkWebView() — sanity-instantiates a throwaway WebView,
    │                              which loads from the new package
@@ -30,8 +31,9 @@ Process attach
    └─ Plugin.load(WebView)                            ← Tauri's normal plugin lifecycle
 ```
 
-The actual binder swap is performed by upstream
-[`io.github.jonanorman.android.webviewup:core`](https://github.com/JonaNorman/WebViewUpgrade)
+The actual binder swap is performed by a copy of
+[WebViewUpgrade](https://github.com/JonaNorman/WebViewUpgrade)
+([what differs](android/src/main/java/com/norman/webviewup/README.md))
 — this plugin's job is to invoke it at the right moment with sane defaults
 and to ship the ProGuard rules that keep it alive through R8.
 
@@ -40,7 +42,7 @@ The hook runs from an [`androidx.startup`](https://developer.android.com/topic/l
 `InitializationProvider` is a `ContentProvider`, so its `onCreate()` fires
 during `bindApplication` — strictly before `Application.onCreate()`, and
 long before any Activity can instantiate a WebView. That's the only window
-in which `WebViewUpgrade.upgrade(...)` is allowed to swap the in-process
+in which `WebViewReplace.replace(...)` is allowed to swap the in-process
 provider; once any WebView exists in the process, the binding is locked.
 
 ## Installation
@@ -97,8 +99,7 @@ On Android, at process attach:
    `…canary` as progressively less-stable fallbacks for devices where the
    stable channel is also pinned to an old version. The first candidate
    installed at major **≥ `minUpgradeMajor`** wins, and the in-process
-   WebView provider is swapped to it via
-   `WebViewUpgrade.upgrade(UpgradePackageSource(...))`.
+   WebView provider is swapped to it.
 5. Otherwise, log a `Log.w` hint telling the user to sideload a recent
    `com.google.android.webview` APK, and leave the system WebView in place.
 6. If **none** of `com.android.webview`, `com.google.android.webview`,
@@ -113,7 +114,8 @@ On Android, at process attach:
    and, as a backup, [Uptodown](https://android-system-webview.en.uptodown.com/android).
    Dialog text is loaded from the plugin's bundled string resources, so the
    user's system locale picks the right translation. "Not installed" counts
-   as below threshold.
+   as below threshold. If the config lists a [download](#downloads) for the
+   device, the dialog offers that instead of the links.
 
 All paths are wrapped in `try/catch`; an upgrade failure never blocks app
 boot. Look for the `WebViewUpgrade` tag in `logcat`:
@@ -149,6 +151,46 @@ Both Chromium-major thresholds are configurable via the host app's
 | ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `minUpgradeMajor`   | `121`   | If the system WebView's Chromium major is below this, the plugin will try to swap to `com.google.android.webview` (or its `.beta` / `.dev` / `.canary` channels as fallbacks) when one of those packages is installed at major ≥ this same threshold. Bump it when your app starts depending on newer web features.                                                                                                                           |
 | `minSupportedMajor` | `111`   | If `com.android.webview`, `com.google.android.webview`, and the `.beta` / `.dev` / `.canary` Google WebView channels are **all** below this major (or not installed), and no upgrade was performed, the plugin shows a modal `AlertDialog` on first Activity resume telling the user their WebView is too old. Pick a value that maps to "modern enough to render most of the open web" — i.e. below this the app is effectively unsupported. |
+
+### Downloads
+
+`downloads` lists WebViews the plugin may fetch when it would otherwise show
+the outdated dialog:
+
+```json
+"downloads": [
+  {
+    "abi": "arm64-v8a",
+    "minSdk": 29,
+    "version": "159.0.8154.80",
+    "url": "https://example.com/webview/159.0.8154.80/arm64-v8a.zip",
+    "size": 80468474,
+    "unpackedSize": 179314471,
+    "sha256": "e2809fdb…"
+  }
+]
+```
+
+A package is a zip with `base.apk`, a WebView APK without its native libraries,
+and `lib/<abi>/*.so`. The newest entry for the process's ABI and the device's
+Android version is offered.
+
+- The dialog shows the size and a Download button, then the progress, then the
+  app restarts. An interrupted download is resumed. Nothing is unpacked unless
+  its SHA-256 matches.
+- It is kept in `noBackupFilesDir/webview/<version>/`: private to the app, and
+  gone with "Clear storage" or an uninstall, but not with "Clear cache".
+- It is used as long as it is newer than what the device has, and deleted after
+  that. Chromium deletes an app's web data when the WebView version goes down.
+- Once the page works, a newer version in the config is fetched in the
+  background on an unmetered network and used from the next start.
+- If the app dies twice in a row while it starts, that version is deleted and
+  not offered again.
+- Its page processes run as the app itself, not in Android's isolated sandbox
+  as those of an installed WebView do.
+
+Google Play forbids downloading native code. Build with the Gradle property
+`storeFlavor=googleplay` to leave the list out.
 
 ### How it reaches Kotlin
 
@@ -190,18 +232,16 @@ WebViewUpgradeConfig: minUpgradeMajor=121, minSupportedMajor=111 (from tauri.con
   Listing specific packages is fine under Google Play's package-visibility
   policy (it's `QUERY_ALL_PACKAGES` that draws scrutiny). Mention it in
   your privacy / data-safety disclosures if your store listing requires.
-- **`com.google.android.webview` redistribution.** If you bundle the APK
-  inside your app via `UpgradeAssetSource` (this plugin does _not_ — it
-  only redirects to a user-installed copy), you're redistributing Google's
-  WebView build, which has license implications. Sticking with the
-  user-installed path avoids that entirely.
+- **`com.google.android.webview` redistribution.** Hosting Google's build for
+  `downloads` has license implications. Use a build of the open-source
+  Chromium WebView (`com.android.webview`) instead.
 
 ## Internals
 
 | Concern                                                       | Where                                                                                          |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Bootstrap timing (before any WebView)                         | `androidx.startup` `Initializer`, declared via `<meta-data>` in `AndroidManifest.xml`          |
-| Actual provider swap                                          | [`WebViewUpgrade.upgrade(UpgradePackageSource)`](https://github.com/JonaNorman/WebViewUpgrade) |
+| Actual provider swap                                          | `WebViewReplace.replace(…)` in `com/norman/webviewup/` |
 | Android 11+ package visibility                                | `<queries>` block in `AndroidManifest.xml`                                                     |
 | R8 / ProGuard survival                                        | `consumer-rules.pro` — auto-applied to host app                                                |
 | Process filtering (skip sandboxed WebView renderer processes) | `isMainProcess()` in `WebViewUpgradeInitializer.kt`                                            |
@@ -229,7 +269,6 @@ rendering on Moaan / Onyx / Huawei devices.
 
 ## License
 
-MIT. Upstream
-[`WebViewUpgrade`](https://github.com/JonaNorman/WebViewUpgrade) is
-Apache-2.0; consuming it as a Maven dependency under MIT is fine, but
-you must preserve its `NOTICE` if you redistribute its bytecode.
+MIT. The copy of [`WebViewUpgrade`](https://github.com/JonaNorman/WebViewUpgrade)
+in `android/src/main/java/com/norman/webviewup/` is Apache-2.0; keep its
+`LICENSE` with it.

@@ -3,4 +3,10 @@
     <string name="webview_upgrade_outdated_message">Android System WebView のバージョンが古くなっています。このアプリを正しく表示するには、更新またはインストールしてください。</string>
     <string name="webview_upgrade_download_message">WebView の APK は %1$s または %2$s からダウンロードできます。</string>
     <string name="webview_upgrade_no_browser_toast">この端末でウェブブラウザーが見つからなかったため、ダウンロードリンクをクリップボードにコピーしました。先にブラウザーをインストールするか、リンクを手動で別の端末に転送して続行してください。</string>
+    <string name="webview_upgrade_offer_message">Android System WebView のバージョンが古いため、このアプリを正しく表示できません。\n\n新しいバージョン(%1$s)をダウンロードしますか？このアプリだけで使用されます。</string>
+    <string name="webview_upgrade_download_button">ダウンロード</string>
+    <string name="webview_upgrade_progress_message">ダウンロード中… %1$d%%\n\nダウンロードが完了すると、アプリが再起動します。</string>
+    <string name="webview_upgrade_failed_message">ダウンロードに失敗しました。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="webview_upgrade_no_space_message">ストレージの空き容量が足りません。%1$s を空けて、もう一度お試しください。</string>
+    <string name="webview_upgrade_retry_button">再試行</string>
 </resources>

@@ -3,4 +3,10 @@
     <string name="webview_upgrade_outdated_message">Android System WebView está desactualizado. Actualízalo o instálalo para que esta aplicación se muestre correctamente.</string>
     <string name="webview_upgrade_download_message">Puedes descargar el APK de WebView desde %1$s o %2$s.</string>
     <string name="webview_upgrade_no_browser_toast">Como no se encontró ningún navegador web en este dispositivo, el enlace de descarga se ha copiado al portapapeles. Instala primero un navegador o pasa el enlace manualmente a otro dispositivo para continuar.</string>
+    <string name="webview_upgrade_offer_message">Android System WebView está desactualizado y esta aplicación no se puede mostrar correctamente.\n\n¿Descargar una versión más reciente (%1$s)? Solo la usará esta aplicación.</string>
+    <string name="webview_upgrade_download_button">Descargar</string>
+    <string name="webview_upgrade_progress_message">Descargando… %1$d %%\n\nLa aplicación se reiniciará cuando termine la descarga.</string>
+    <string name="webview_upgrade_failed_message">La descarga ha fallado. Comprueba tu conexión a Internet e inténtalo de nuevo.</string>
+    <string name="webview_upgrade_no_space_message">No hay suficiente espacio de almacenamiento. Libera %1$s e inténtalo de nuevo.</string>
+    <string name="webview_upgrade_retry_button">Reintentar</string>
 </resources>
