@@ -146,6 +146,19 @@ class WebViewStoreTest {
     }
 
     @Test
+    fun fetchesAtTheSameTimeDownloadOnce() {
+        val shared = store
+        val results = java.util.Collections.synchronizedList(mutableListOf<Any>())
+        List(3) {
+            thread { results += runCatching { shared.fetch(download(), {}) }.getOrElse { it } }
+        }.forEach { it.join() }
+
+        assertEquals(listOf<Any>(true, true, true), results)
+        assertEquals(1, ranges.size)
+        assertEquals("apk", File(store.newest()!!, "base.apk").readText())
+    }
+
+    @Test
     fun dropsAnUnfinishedDownloadOfAnotherVersion() {
         root.mkdirs()
         File(root, "158.0.8127.92.zip").writeBytes(zip.copyOf(40))
@@ -218,6 +231,17 @@ class WebViewStoreTest {
         assertEquals(next, store.pick(listOf(download(), next), "arm64-v8a", 30))
         assertTrue(store.fetch(next, {}))
         assertTrue(store.beginStart(store.newest()!!))
+    }
+
+    @Test
+    fun aStartIsOneStartHoweverOftenItIsBegun() {
+        assertTrue(store.fetch(download(), {}))
+        val dir = store.newest()!!
+        val process = store
+        repeat(3) { assertTrue(process.beginStart(dir)) } // dies
+
+        assertTrue(store.beginStart(dir)) // dies again
+        assertFalse(store.beginStart(dir))
     }
 
     @Test

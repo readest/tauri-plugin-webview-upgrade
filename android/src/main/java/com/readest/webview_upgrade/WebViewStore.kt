@@ -42,6 +42,9 @@ internal class WebViewStore(private val root: File) {
     private val failed = File(root, "failed")
     private val rejected = File(root, "rejected")
 
+    // [starting] is this process's own, not one left by a process that died.
+    private var begun = false
+
     fun newest(): File? = root.listFiles { file -> file.isDirectory && !file.name.endsWith(".tmp") }
         ?.maxWithOrNull(compareBy(VERSION_ORDER) { it.name })
 
@@ -61,10 +64,11 @@ internal class WebViewStore(private val root: File) {
 
     /** False once the app has died twice in a row while starting on [dir], which is then gone. */
     fun beginStart(dir: File): Boolean {
-        if (starting.exists() && !failed.createNewFile()) {
+        if (!begun && starting.exists() && !failed.createNewFile()) {
             reject(dir)
             return false
         }
+        begun = true
         starting.createNewFile()
         return true
     }
@@ -89,11 +93,14 @@ internal class WebViewStore(private val root: File) {
      * Downloads, checks and unpacks [download]. Blocks. Returns false when
      * [cancelled]; what was downloaded so far is kept for the next attempt.
      */
+    @Synchronized
     fun fetch(
         download: WebViewDownload,
         progress: (Int) -> Unit,
         cancelled: () -> Boolean = { false },
     ): Boolean {
+        val target = File(root, download.version)
+        if (target.isDirectory) return true
         root.mkdirs()
         val zip = File(root, "${download.version}.zip")
         root.listFiles { file -> file.name.endsWith(".zip") && file != zip }?.forEach { it.delete() }
@@ -106,7 +113,7 @@ internal class WebViewStore(private val root: File) {
             throw IOException("${download.url} is not the expected file")
         }
         if (cancelled()) return false
-        unpack(zip, File(root, download.version))
+        unpack(zip, target)
         zip.delete()
         return true
     }
@@ -176,7 +183,6 @@ internal class WebViewStore(private val root: File) {
                 file.setReadOnly()
             }
         }
-        target.deleteRecursively()
         if (!temp.renameTo(target)) throw IOException("Could not move $temp")
     }
 }

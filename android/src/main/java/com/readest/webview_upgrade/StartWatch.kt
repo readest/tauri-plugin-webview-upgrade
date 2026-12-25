@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -27,8 +28,13 @@ internal class StartWatch(
 
     fun register(app: Application) = app.registerActivityLifecycleCallbacks(this)
 
+    // The activity makes its WebView right after this.
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        store.beginStart(dir)
+    }
+
     override fun onActivityResumed(activity: Activity) {
-        if (!store.beginStart(dir)) return
+        store.beginStart(dir)
         check(activity)
     }
 
@@ -36,6 +42,8 @@ internal class StartWatch(
         handler.removeCallbacksAndMessages(null)
         store.endStart()
     }
+
+    override fun onActivityDestroyed(activity: Activity) = store.endStart()
 
     private fun check(activity: Activity) {
         handler.postDelayed({
