@@ -74,7 +74,9 @@ public class WebViewUpdateServiceHook extends BinderHook {
 
         @Override
         protected boolean isMultiProcessEnabled() {
-            return true;
+            // Readest: draw in the app's process, as 0.1.0 did. A Huawei phone refused to
+            // start the page process, and the page stayed white. Android 15 no longer asks.
+            return false;
         }
     };
 

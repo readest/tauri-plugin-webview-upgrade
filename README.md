@@ -186,8 +186,10 @@ Android version is offered.
   background on an unmetered network and used from the next start.
 - If the app dies twice in a row while it starts, that version is deleted and
   not offered again.
-- Its page processes run as the app itself, not in Android's isolated sandbox
-  as those of an installed WebView do.
+- Its pages are drawn in the app's own process, like those of an installed
+  WebView the plugin swaps to, so a page that crashes closes the app. Android 15
+  and newer always start a page process. For a downloaded WebView it runs as the
+  app itself, not in Android's isolated sandbox.
 
 Google Play forbids downloading native code. Build with the Gradle property
 `storeFlavor=googleplay` to leave the list out.
