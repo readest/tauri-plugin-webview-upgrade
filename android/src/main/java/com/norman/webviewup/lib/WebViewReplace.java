@@ -85,8 +85,7 @@ public class WebViewReplace {
             if (packageInfo == null) {
                 throw new WebViewReplaceException("packageInfo is null");
             }
-            // Readest: no local files for an installed package. Its own isolated
-            // SandboxedProcessService works, and is a stronger sandbox than the stubs.
+            // Readest: no local files for an installed package, so none of the hooks for them.
             replaceInternal(context, packageInfo, null, null);
         } catch (Throwable throwable) {
             throwAsWebViewReplaceException(throwable);
